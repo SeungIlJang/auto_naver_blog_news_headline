@@ -71,9 +71,41 @@ def load_cookies(context):
 def check_login(page):
     """로그인 상태 확인"""
     page.goto("https://www.naver.com")
-    time.sleep(2)
-    login_btn = page.query_selector("a.MyView-module__link_login___HpHMW")
-    return login_btn is None
+    time.sleep(3)
+
+    # 로그인 버튼이 있으면 미로그인
+    login_selectors = [
+        "a.MyView-module__link_login___HpHMW",
+        "a[href*='nidlogin.login']",
+        "a[class*='link_login']",
+        "a:has-text('로그인')",
+    ]
+    for selector in login_selectors:
+        try:
+            btn = page.query_selector(selector)
+            if btn and btn.is_visible():
+                return False
+        except Exception:
+            continue
+
+    # 로그인 상태를 나타내는 요소가 있으면 로그인됨
+    logged_in_selectors = [
+        ".MyView-module__my_menu___aFmFS",
+        "#gnb_my_nameMy",
+        ".gnb_my_area",
+        "a[href*='myinfo']",
+        ".gnb_profile_wrap",
+    ]
+    for selector in logged_in_selectors:
+        try:
+            elem = page.query_selector(selector)
+            if elem and elem.is_visible():
+                return True
+        except Exception:
+            continue
+
+    # 로그인 버튼도 없고 로그인 상태 표시도 없으면 True 반환 (진행)
+    return True
 
 
 def do_login(page, context):
@@ -81,14 +113,21 @@ def do_login(page, context):
     print("\n" + "=" * 50)
     print("네이버 로그인이 필요합니다.")
     print("브라우저에서 직접 로그인해 주세요.")
-    print("로그인 완료 후 Enter를 누르세요.")
+    print("로그인 후 네이버 메인 화면이 뜨면 Enter를 누르세요.")
+    print("(2단계 인증, 기기 확인 등 모든 절차 완료 후 Enter)")
     print("=" * 50)
 
     page.goto("https://nid.naver.com/nidlogin.login")
     input("\n로그인 완료 후 Enter를 누르세요...")
 
+    # 현재 URL이 로그인 관련 페이지면 추가 대기
+    current_url = page.url
+    if "nid.naver.com" in current_url or "login" in current_url:
+        print("  추가 인증 페이지가 감지되었습니다. 모든 절차 완료 후 Enter를 누르세요.")
+        input("  계속하려면 Enter를 누르세요...")
+
     page.goto("https://www.naver.com")
-    time.sleep(2)
+    time.sleep(4)
 
     save_cookies(context)
     print("로그인 정보가 저장되었습니다.\n")
@@ -413,11 +452,17 @@ def post_all(posts, delay_seconds=30):
         if not check_login(page):
             do_login(page, context)
 
-        # 로그인 재확인
-        if not check_login(page):
-            print("로그인에 실패했습니다. 다시 시도해 주세요.")
-            browser.close()
-            return
+        # 로그인 재확인 (최대 2회 재시도)
+        for attempt in range(2):
+            if check_login(page):
+                break
+            print(f"  로그인 확인 재시도 {attempt + 1}/2...")
+            if attempt == 0:
+                do_login(page, context)
+            else:
+                print("로그인에 실패했습니다. 다시 시도해 주세요.")
+                browser.close()
+                return
 
         print("로그인 확인 완료. 포스팅을 시작합니다.\n")
 
